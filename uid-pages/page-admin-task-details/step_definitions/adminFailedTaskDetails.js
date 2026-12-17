@@ -633,6 +633,13 @@ then("The failure details modal displays the information correctly", () => {
     cy.contains('.modal-body .form-group .overflow-scroll', 'groovy.lang.MissingPropertyException: No such property: toto for class: BScript1');
 });
 
-then('I go back in browser history', () => {
-    cy.go('back');
+when('I click on the back button', () => {
+    // The button calls window.history.back(): spy on it instead of navigating, as a real
+    // back navigation can leave the tested page and stall the Cypress runner
+    cy.window().then((win) => cy.stub(win.history, 'back').as('historyBack'));
+    cy.contains('button', 'Back').click();
+});
+
+then('The browser goes back to the previous page', () => {
+    cy.get('@historyBack').should('have.been.calledOnce');
 });
