@@ -2,7 +2,23 @@
 
 function initMessageListener() {
 
+  // Only an http(s) URL, relative or absolute, may be navigated to: never a
+  // javascript:, data: or any other scheme
+  var isHttpUrl = function(targetUrl) {
+    try {
+      var url = new URL(targetUrl, window.location.href);
+      return url.protocol === 'http:' || url.protocol === 'https:';
+    } catch (e) {
+      return false;
+    }
+  };
+
   var postMessageListener = function(event) {
+    // Only windows of this origin (such as the Bonita pages and forms hosted in
+    // the layout iframe) may drive the layout: ignore any other origin
+    if (event.origin !== window.location.origin) {
+      return;
+    }
     var eventData = event.data || null;
     if (eventData) {
       try {
@@ -12,7 +28,8 @@ function initMessageListener() {
             //avoid redirecting to the portal when we are in an app
             if (jsonEventData.action === 'Start process' || jsonEventData.action === 'Submit task') {
                 window.location.reload();
-            } else if (jsonEventData.targetUrlOnSuccess && jsonEventData.targetUrlOnSuccess != "/bonita") {
+            } else if (jsonEventData.targetUrlOnSuccess && jsonEventData.targetUrlOnSuccess != "/bonita"
+                       && isHttpUrl(jsonEventData.targetUrlOnSuccess)) {
                 window.location.assign(jsonEventData.targetUrlOnSuccess);
             }
         }else if(jsonEventData.message === 'replaceState') {

@@ -786,3 +786,90 @@ then('I see case counter limit alert is displayed correctly for community editio
     cy.get('input.no-show-input').should('not.be.visible');
     cy.get('label.no-show-message').should('not.be.visible');
 });
+
+// The layout listens to the messages posted by the pages hosted in its iframe.
+// The tests dispatch the message event themselves to choose the sender's origin.
+const anotherOrigin = 'http://another-website.example';
+
+function dispatchMessage(win, origin, message) {
+    win.dispatchEvent(new win.MessageEvent('message', { data: JSON.stringify(message), origin: origin }));
+}
+
+when('A window of another origin posts a success message with the target URL {string}', (targetUrl) => {
+    cy.window().then((win) => {
+        dispatchMessage(win, anotherOrigin, { message: 'success', targetUrlOnSuccess: targetUrl });
+    });
+});
+
+when('A window of the same origin posts a success message with the target URL {string}', (targetUrl) => {
+    cy.window().then((win) => {
+        dispatchMessage(win, win.location.origin, { message: 'success', targetUrlOnSuccess: targetUrl });
+    });
+});
+
+when('A window of the same origin posts a success message with a target URL on another website', () => {
+    // The test answers the request itself: nothing is sent to the other website
+    cy.intercept('GET', `${anotherOrigin}/landing.html*`, {
+        body: '<html><body>Another website</body></html>',
+        headers: { 'content-type': 'text/html' }
+    }).as('anotherWebsitePage');
+    cy.window().then((win) => {
+        dispatchMessage(win, win.location.origin, { message: 'success', targetUrlOnSuccess: `${anotherOrigin}/landing.html` });
+    });
+});
+
+when('A window of the same origin posts a success message for the action {string}', (action) => {
+    cy.window().then((win) => {
+        // A reload drops this marker: the reload check relies on it
+        win.notReloadedYet = true;
+        dispatchMessage(win, win.location.origin, { message: 'success', action: action });
+    });
+});
+
+when('A window of another origin posts a replaceState message setting {string} to {string}', (name, value) => {
+    cy.window().then((win) => {
+        dispatchMessage(win, anotherOrigin, { message: 'replaceState', search: { [name]: value } });
+    });
+});
+
+when('A window of the same origin posts a replaceState message setting {string} to {string}', (name, value) => {
+    cy.window().then((win) => {
+        dispatchMessage(win, win.location.origin, { message: 'replaceState', search: { [name]: value } });
+    });
+});
+
+// Nothing must happen: give a navigation or a javascript URL that the layout
+// may have started the time to run before checking that it did not.
+then('The script of the target URL has not run', () => {
+    cy.wait(500);
+    cy.window().should((win) => {
+        expect(win.injectedScriptRan).to.equal(undefined);
+    });
+});
+
+then('The page has not navigated', () => {
+    cy.wait(500);
+    cy.url().should('match', /\/resources\/index\.html$/);
+});
+
+then('The layout navigates to the page of the other website', () => {
+    cy.wait('@anotherWebsitePage');
+});
+
+then('The page has been reloaded', () => {
+    cy.window().should((win) => {
+        expect(win.notReloadedYet).to.equal(undefined);
+    });
+});
+
+then('The URL parameter {string} is {string}', (name, value) => {
+    cy.location('search').should((search) => {
+        expect(new URLSearchParams(search).get(name)).to.equal(value);
+    });
+});
+
+then('The URL has no parameter {string}', (name) => {
+    cy.location('search').should((search) => {
+        expect(new URLSearchParams(search).has(name)).to.equal(false);
+    });
+});
