@@ -1,4 +1,16 @@
 def parentProject = project
+
+// The UID page tests run Cypress, which needs a newer Node than the rest of the build
+// (Versions.nodeVersion stays for node-sass in the themes): this project and its pages
+// get their own Node install
+allprojects {
+    node {
+        version = Versions.cypressNodeVersion
+        workDir = file("${rootProject.projectDir}/.gradle/nodejs-cypress")
+        download = !workDir.getAsFile().get().exists()
+    }
+}
+
 subprojects { subProject ->
     if (file("test").exists()){
         task unzip(type: Copy) {
@@ -29,6 +41,14 @@ subprojects { subProject ->
             inputs.dir('src')
             inputs.dir('step_definitions')
             inputs.dir('test')
+            // The shared test setup is an input too: a new Cypress version, config, Node or CI
+            // workflow must run the tests again instead of restoring them from the build cache
+            inputs.files(parentProject.files('package-lock.json', 'cypress.config.js', 'reporter-config.json',
+                    '.cypress-cucumber-preprocessorrc.json', 'cypress'))
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.files(rootProject.files('.github/workflows/_reusable_build.yml'))
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.property('cypressNodeVersion', Versions.cypressNodeVersion)
             outputs.dir("${buildDir}/tests/results")
         }
     }
