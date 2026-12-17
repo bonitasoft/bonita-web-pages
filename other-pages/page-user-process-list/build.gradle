@@ -1,5 +1,13 @@
 apply plugin: BonitaPagePlugin
 
+// The Cypress tests need Node 22 or later, but the rest of the build stays on Versions.nodeVersion
+// (node-sass in the themes): this page (build, unit and Cypress tests) uses the Cypress Node
+node {
+    version = Versions.cypressNodeVersion
+    workDir = file("${rootProject.projectDir}/.gradle/nodejs-cypress")
+    download = !workDir.getAsFile().get().exists()
+}
+
 bonitaPage {
     frontendBuildDir = 'build'
 }
@@ -12,6 +20,11 @@ task([dependsOn: [buildPage, npm_install], type: com.github.gradle.node.npm.task
     inputs.dir('src')
     inputs.dir('step_definitions')
     inputs.dir('test')
+    // The Cypress setup is an input too: a new Cypress version, config or Node must run the tests again
+    inputs.files('package-lock.json', 'cypress.config.cjs', 'reporter-config.json',
+            '.cypress-cucumber-preprocessorrc.json', 'cypress')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('cypressNodeVersion', Versions.cypressNodeVersion)
     outputs.dir("${buildDir}/tests/results")
 }
 
